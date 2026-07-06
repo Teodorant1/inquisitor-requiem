@@ -27,20 +27,17 @@ export default function AuthPage() {
         // Automatically execute sign-in upon successful DB creation
         const result = await signIn("credentials", {
           redirect: false,
-          username: username.trim(),
+          email: email.trim(),
           password: password.trim(),
         });
 
         if (result?.error) {
           setErrorMsg(
-            "Account built, but auto-login failed. Please sign in manually.",
+            "Account created, but automatic sign-in failed. Please sign in manually.",
           );
-        } else {
-          router.refresh();
-          router.push("/");
         }
       } catch (err) {
-        setErrorMsg("An unexpected login error occurred.");
+        setErrorMsg("An unexpected error occurred during sign-in.");
       }
     },
     onError: (err) => {
@@ -52,7 +49,6 @@ export default function AuthPage() {
     e.preventDefault();
     setErrorMsg("");
 
-    // Submit the structural payload to your tRPC endpoint
     signUpMutation.mutate({
       username: username.trim(),
       email: email.trim(),
@@ -69,33 +65,27 @@ export default function AuthPage() {
     try {
       const result = await signIn("credentials", {
         redirect: false, // Prevents full-page reloads so we can catch custom errors
-        username: username.trim(),
+        email: email.trim(),
         password: password.trim(),
       });
 
       if (result?.error) {
-        setErrorMsg("Invalid credentials matching that protocol.");
-      } else {
-        router.refresh();
-        router.push("/");
+        setErrorMsg("Invalid email or password.");
       }
     } catch (err) {
-      setErrorMsg("Terminal routing failed.");
+      setErrorMsg("An unexpected error occurred. Please try again.");
     }
   };
 
   // NextAuth Sign Out Execution
   const handleSignOut = async () => {
     await signOut({ redirect: false });
-    router.refresh();
   };
 
   if (isSessionLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-950">
-        <p className="animate-pulse text-lg text-gray-400">
-          Loading neural credentials...
-        </p>
+        <p className="animate-pulse text-lg text-gray-400">Loading...</p>
       </div>
     );
   }
@@ -106,18 +96,18 @@ export default function AuthPage() {
       <div className="flex min-h-screen items-center justify-center bg-gray-950 px-4 text-white">
         <div className="w-full max-w-md rounded-lg border border-gray-800 bg-gray-900 p-8 text-center shadow-xl">
           <h2 className="mb-2 text-2xl font-bold text-purple-400">
-            Active Session
+            Welcome Back
           </h2>
           <p className="mb-6 text-gray-400">
             Signed in as{" "}
             <span className="font-semibold text-white">
-              @{session.user?.name}
+              {session.user?.name ?? session.user?.email}
             </span>
           </p>
 
           <div className="mb-6 space-y-1 rounded border border-gray-800 bg-gray-950 p-4 text-left font-mono text-xs text-gray-400">
             <p>
-              <span className="text-purple-400">Operator:</span>{" "}
+              <span className="text-purple-400">Name:</span>{" "}
               {session.user?.name}
             </p>
             <p>
@@ -125,7 +115,8 @@ export default function AuthPage() {
               {session.user?.email}
             </p>
             <p>
-              <span className="text-purple-400">ID:</span> {session.user?.id}
+              <span className="text-purple-400">User ID:</span>{" "}
+              {session.user?.id}
             </p>
           </div>
 
@@ -133,7 +124,7 @@ export default function AuthPage() {
             onClick={handleSignOut}
             className="w-full rounded bg-red-600 py-2.5 font-medium text-white transition hover:bg-red-700"
           >
-            Disconnect Session
+            Sign Out
           </button>
         </div>
       </div>
@@ -145,7 +136,7 @@ export default function AuthPage() {
     <div className="flex min-h-screen items-center justify-center bg-gray-950 px-4 text-white">
       <div className="w-full max-w-md rounded-lg border border-gray-800 bg-gray-900 p-8 shadow-xl">
         <h2 className="mb-6 text-center text-2xl font-bold text-purple-400">
-          {view === "signin" ? "Inquisitor Login" : "Forge New Credentials"}
+          {view === "signin" ? "Sign In" : "Create an Account"}
         </h2>
 
         {errorMsg && (
@@ -174,13 +165,13 @@ export default function AuthPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs tracking-wider text-gray-400 uppercase">
-                  Email
+                  Username
                 </label>
                 <input
-                  type="email"
+                  type="text"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   className="w-full rounded border border-gray-800 bg-gray-950 p-2.5 text-sm focus:border-purple-500 focus:outline-none"
                 />
               </div>
@@ -189,13 +180,13 @@ export default function AuthPage() {
 
           <div>
             <label className="mb-1 block text-xs tracking-wider text-gray-400 uppercase">
-              Username
+              Email Address
             </label>
             <input
-              type="text"
+              type="email"
               required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded border border-gray-800 bg-gray-950 p-2.5 text-sm focus:border-purple-500 focus:outline-none"
             />
           </div>
@@ -219,10 +210,10 @@ export default function AuthPage() {
             className="w-full rounded bg-purple-600 py-2.5 font-medium text-white transition hover:bg-purple-700 disabled:opacity-50"
           >
             {signUpMutation.isPending
-              ? "Forging..."
+              ? "Processing..."
               : view === "signin"
-                ? "Access Terminal"
-                : "Create Account"}
+                ? "Sign In"
+                : "Register"}
           </button>
         </form>
 
@@ -242,7 +233,7 @@ export default function AuthPage() {
             </p>
           ) : (
             <p>
-              Already configured?{" "}
+              Already have an account?{" "}
               <button
                 onClick={() => {
                   setView("signin");

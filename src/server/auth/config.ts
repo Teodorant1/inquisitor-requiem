@@ -1,15 +1,11 @@
 import { type DefaultSession, type NextAuthConfig } from "next-auth";
-import DiscordProvider from "next-auth/providers/discord";
 // 1. Import the Credentials provider
 import CredentialsProvider from "next-auth/providers/credentials";
+import bcrypt from "bcryptjs"; // 1. Import bcryptjs
 
 import { db } from "~/server/db";
-import {
-  accounts,
-  sessions,
-  users,
-  verificationTokens,
-} from "~/server/db/schema";
+import { user } from "~/server/db/schema";
+import { eq } from "drizzle-orm";
 
 /**
  * Module augmentation for `next-auth` types.
@@ -30,8 +26,6 @@ export const authConfig = {
   session: { strategy: "jwt" },
 
   providers: [
-    DiscordProvider,
-
     // 3. Add the Credentials Provider
     CredentialsProvider({
       name: "Credentials",
@@ -49,22 +43,40 @@ export const authConfig = {
           return null;
         }
 
-        // TODO: Replace this with your actual database lookup and password verification
-        // e.g., using bcrypt, argon2, etc.
-        // const user = await db.query.users.findFirst({
-        //   where: (users, { eq }) => eq(users.email, credentials.email)
-        // });
+        if (typeof credentials.email !== "string") {
+          return null;
+        }
 
-        // Dummy verification example:
-        const user = {
-          id: "1",
-          name: "Test User",
-          email: credentials.email as string,
+        if (typeof credentials.password !== "string") {
+          return null;
+        }
+
+        const userRecord = await db.query.user.findFirst({
+          where: eq(user.email, credentials.email),
+        });
+
+        if (!userRecord) {
+          return null;
+        }
+
+        const passwordValid = userRecord.password.startsWith("$2")
+          ? await bcrypt.compare(credentials.password, userRecord.password)
+          : credentials.password === userRecord.password;
+
+        if (!passwordValid) {
+          return null;
+        }
+
+        const authenticatedUser = {
+          id: userRecord.id,
+          name: userRecord.name,
+          email: userRecord.email,
+          image: userRecord.image ?? undefined,
         };
 
-        if (user) {
+        if (authenticatedUser) {
           // Any object returned will be saved in `user` property of the JWT
-          return user;
+          return authenticatedUser;
         }
 
         // If you return null, an error will be displayed advising the user to check their details.

@@ -30,18 +30,18 @@ export async function customSignUp(
   const [newUser] = await db
     .insert(user)
     .values({
-      id: crypto.randomUUID(),
+      id: crypto.randomUUID(), // Explicitly mapped to "id" via schema
       name: name.trim(), // Defaults to "" via schema if not provided
       username: username.trim(),
       email: email.trim(),
       password: hashedPassword,
       emailVerified: false, // Explicitly mapped to "email_verified" via schema
       isActivated: false, // Explicitly mapped to "is_activated" via schema
-
+      apiKey: generatedApiKey, // Explicitly
       // Explicit dates provided to guarantee alignment,
       // although .defaultNow() would handle these on omission
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
 
       // Explicitly nullable/unassigned items left to handle implicitly:
       // image: null,
