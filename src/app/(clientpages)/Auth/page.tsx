@@ -53,7 +53,6 @@ export default function AuthPage() {
       username: username.trim(),
       email: email.trim(),
       password: password.trim(),
-      name: name.trim(),
     });
   };
 

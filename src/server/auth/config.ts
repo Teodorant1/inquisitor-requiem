@@ -1,8 +1,10 @@
 import { type DefaultSession, type NextAuthConfig } from "next-auth";
-// 1. Import the Credentials provider
-import CredentialsProvider from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs"; // 1. Import bcryptjs
+// 1. Explicitly import the submodule so TypeScript registers its existence
+import "next-auth/jwt";
 
+// 2. All your essential logic imports fully restored
+import CredentialsProvider from "next-auth/providers/credentials";
+import bcrypt from "bcryptjs";
 import { db } from "~/server/db";
 import { user } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
@@ -14,19 +16,33 @@ declare module "next-auth" {
   interface Session extends DefaultSession {
     user: {
       id: string;
-      // ...other properties
+      username: string; // 👈 Username added to frontend Session
+      email: string; // 👈 Email added to frontend Session
     } & DefaultSession["user"];
+  }
+
+  interface User {
+    id?: string;
+    name?: string | null;
+    email?: string | null;
+    image?: string | null;
+    username?: string; // 👈 Type user payload from database
+  }
+}
+
+declare module "next-auth/jwt" {
+  interface JWT {
+    id: string; // 👈 Explicit strict string type
+    username?: string;
+    email?: string;
   }
 }
 
 export const authConfig = {
-  // 2. Switch session strategy to JWT if you plan to rely entirely on credentials,
-  // or keep it database-backed if you uncomment the adapter.
-  // Note: Credentials auth *requires* JWT strategy in Auth.js.
+  // Switch session strategy to JWT for credentials auth
   session: { strategy: "jwt" },
 
   providers: [
-    // 3. Add the Credentials Provider
     CredentialsProvider({
       name: "Credentials",
       credentials: {
@@ -43,14 +59,14 @@ export const authConfig = {
           return null;
         }
 
-        if (typeof credentials.email !== "string") {
+        if (
+          typeof credentials.email !== "string" ||
+          typeof credentials.password !== "string"
+        ) {
           return null;
         }
 
-        if (typeof credentials.password !== "string") {
-          return null;
-        }
-
+        // Uses your db and user imports
         const userRecord = await db.query.user.findFirst({
           where: eq(user.email, credentials.email),
         });
@@ -59,6 +75,7 @@ export const authConfig = {
           return null;
         }
 
+        // Uses your bcrypt import
         const passwordValid = userRecord.password.startsWith("$2")
           ? await bcrypt.compare(credentials.password, userRecord.password)
           : credentials.password === userRecord.password;
@@ -72,38 +89,34 @@ export const authConfig = {
           name: userRecord.name,
           email: userRecord.email,
           image: userRecord.image ?? undefined,
+          username: userRecord.username, // Passes username from schema
         };
 
         if (authenticatedUser) {
-          // Any object returned will be saved in `user` property of the JWT
           return authenticatedUser;
         }
 
-        // If you return null, an error will be displayed advising the user to check their details.
         return null;
       },
     }),
   ],
 
-  // Uncomment this if you are using a database for OAuth providers (like Discord)
-  // adapter: DrizzleAdapter(db, {
-  //   usersTable: users,
-  //   accountsTable: accounts,
-  //   sessionsTable: sessions,
-  //   verificationTokensTable: verificationTokens,
-  // }),
-
   callbacks: {
-    // 4. Update callbacks to map the user ID into the session via the JWT token
     jwt: ({ token, user }) => {
       if (user) {
-        token.id = user.id;
+        // Fallback to empty string if user.id is somehow undefined, resolving strict types
+        token.id = user.id ?? "";
+        token.username = user.username;
+        token.email = user.email ?? undefined;
       }
       return token;
     },
     session: ({ session, token }) => {
-      if (session.user && token.id) {
-        session.user.id = token.id as string;
+      if (session.user) {
+        // token.id is now strictly a string, satisfying session typing perfectly
+        session.user.id = token.id;
+        session.user.username = token.username ?? "";
+        session.user.email = token.email ?? "";
       }
       return session;
     },

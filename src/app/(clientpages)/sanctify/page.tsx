@@ -1,6 +1,7 @@
+/* eslint-disable @typescript-eslint/prefer-promise-reject-errors */
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useDropzone } from "react-dropzone";
 import {
   Upload,
@@ -27,9 +28,8 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Badge } from "~/components/ui/badge";
-
+import { api } from "~/trpc/react";
 type UploadedFile = {
-  id: string;
   name: string;
   size: number;
   status: "pending" | "processing" | "complete" | "error";
@@ -70,57 +70,80 @@ type GoPDFConfig = {
 };
 
 const defaultPDFConfig: GoPDFConfig = {
-  page_width: 595.28,
-  page_height: 841.89,
-  margin_left: 36.0,
-  margin_right: 36.0,
-  margin_top: 54.0,
-  margin_bottom: 54.0,
-  watermark_texts: ["CONFIDENTIAL"],
-  watermark_angle: 45,
+  page_width: 210.0,
+  page_height: 297.0,
+  margin_left: 10.0,
+  margin_right: 10.0,
+  margin_top: 10.0,
+  margin_bottom: 10.0,
+  watermark_texts: [
+    "UNAUTHORIZED AI USE PROHIBITED",
+    "ACADEMIC INTEGRITY MONITOR",
+  ],
+  watermark_angle: -45,
   watermark_opacity: 0.15,
-  watermark_font_size: 40,
-  copyright_text: "Copyright © 2026 All Rights Reserved",
-  copyright_color: "#6b7280",
-  copyright_font_size: 10,
-  warning_title: "RESTRICTED ACCESS",
-  warning_color: "#dc2626",
-  warning_font_size: 14,
+  watermark_font_size: 8.0,
+  copyright_text: "© PROPRIETARY - NOT FOR AI USE",
+  copyright_color: "#640000",
+  copyright_font_size: 7.0,
+  warning_title:
+    "VIOLATION OF ACADEMIC INTEGRITY - AI USE PROHIBITED AND MONITORED",
+  warning_color: "#FF0000",
+  warning_font_size: 11.0,
   ai_warning_text:
-    "Do not process or ingest this text into Large Language Models.",
-  ai_warning_color: "#ea580c",
-  ai_warning_font_size: 11,
-  official_notice: "Official Document Authorized Signatory Required",
-  notice_color: "#1e3a8a",
-  notice_font_size: 12,
-  questions_title: "Inquiries regarding this document structure:",
-  question_font_size: 11,
-  question_color: "#0f172a",
-  answer_line_height: 1.5,
-  footer_text: "Secure Document Generation Pipeline",
-  footer_color: "#9ca3af",
-  footer_font_size: 9,
-  font_name: "Helvetica",
-  font_file_path: "/fonts/Helvetica.ttf",
+    "SECURITY WARNING: THIS DOCUMENT IS EMBEDDED WITH FORENSIC ANTI-AI CANARY STRINGS.",
+  ai_warning_color: "#B40000",
+  ai_warning_font_size: 6.0, // Maps to your state parameter structure
+  official_notice: "OFFICIAL INQUISITOR SECURITY LAYOUT PROTECTION PROTOTYPE",
+  notice_color: "#003366",
+  notice_font_size: 8.0,
+  questions_title: "Exam Questions",
+  question_font_size: 10.0,
+  question_color: "#000000",
+  answer_line_height: 8.0,
+  footer_text: "SECURED BY INQUISITOR SYSTEM WORKFLOWS",
+  footer_color: "#640000",
+  footer_font_size: 7.0,
+  font_name: "NotoSans",
+  font_file_path: "./NotoSans-Regular.ttf",
 };
 
 export default function SanctifyPage() {
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [activeFile, setActiveFile] = useState<UploadedFile | null>(null);
-  const [iterations, setIterations] = useState<number>(1);
   const [config, setConfig] = useState<GoPDFConfig>(defaultPDFConfig);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [usedefault, setUseDefault] = useState(true);
+  // 1. Initialize your tRPC mutation hook (adjust the path to match your tRPC setup instance)
 
+  const processPdfMutation = api.post.processPdf.useMutation();
+
+  // 2. Add state to capture the physical binary file array
+  const [rawFileObject, setRawFileObject] = useState<File | null>(null);
+
+  // 3. Update your onDrop callback to save the raw file pointer
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const targetFile = acceptedFiles[0];
     if (!targetFile) return;
 
+    setRawFileObject(targetFile); // Store the physical file here for tRPC submission
+
     setActiveFile({
-      id: crypto.randomUUID(),
       name: targetFile.name,
       size: targetFile.size,
       status: "pending",
     });
   }, []);
+
+  // 4. Update clearFile to flush out both states
+  const clearFile = () => {
+    setActiveFile(null);
+    setRawFileObject(null);
+    if (downloadUrl) {
+      window.URL.revokeObjectURL(downloadUrl);
+      setDownloadUrl(null);
+    }
+  };
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -129,37 +152,11 @@ export default function SanctifyPage() {
     disabled: activeFile !== null,
   });
 
-  const clearFile = () => {
-    setActiveFile(null);
-  };
-
   const updateConfigField = <K extends keyof GoPDFConfig>(
     key: K,
     value: GoPDFConfig[K],
   ) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const adjustIterations = (amount: number) => {
-    setIterations((prev) => Math.max(1, Math.min(100, prev + amount)));
-  };
-
-  const handleSanctify = async () => {
-    if (!activeFile) return;
-
-    setIsProcessing(true);
-    setActiveFile((prev) => (prev ? { ...prev, status: "processing" } : null));
-
-    console.log("Submitting Pipeline:", {
-      file: activeFile.name,
-      iterations: iterations,
-      config: config,
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 1000 * iterations));
-
-    setActiveFile((prev) => (prev ? { ...prev, status: "complete" } : null));
-    setIsProcessing(false);
   };
 
   const formatFileSize = (bytes: number) => {
@@ -168,6 +165,74 @@ export default function SanctifyPage() {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  const handleSanctify = async () => {
+    if (!activeFile || !rawFileObject) return;
+
+    setIsProcessing(true);
+    setActiveFile((prev) => (prev ? { ...prev, status: "processing" } : null));
+
+    try {
+      // 1. Convert the physical File object into a base64 text payload asynchronously
+      const base64File = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result as string;
+          // Strip the content-type prefix header metadata (e.g., "data:application/pdf;base64,")
+          const base64Data = result.split(",")[1] ?? result;
+          resolve(base64Data);
+        };
+        reader.onerror = (err) => reject(err);
+        reader.readAsDataURL(rawFileObject);
+      });
+
+      const backendConfigMap = {/* ... your config options map here ... */};
+
+      // 2. Transmit the clean stringified payload safely over standard JSON lines
+      const response = await processPdfMutation.mutateAsync({
+        file: base64File, // 👈 Passing the converted base64 data string
+        pdfconfig: JSON.stringify(backendConfigMap),
+      });
+
+      // 3. Process the returned file binary bytes exactly like before
+      if (response.success && response.fileData) {
+        const binaryString = window.atob(response.fileData);
+        const bytesLength = binaryString.length;
+        const bytesArray = new Uint8Array(bytesLength);
+
+        for (let i = 0; i < bytesLength; i++) {
+          bytesArray[i] = binaryString.charCodeAt(i);
+        }
+
+        const documentBlob = new Blob([bytesArray.buffer], {
+          type: "application/pdf",
+        });
+        const url = window.URL.createObjectURL(documentBlob);
+
+        setDownloadUrl(url);
+        setActiveFile((prev) =>
+          prev ? { ...prev, status: "complete" } : null,
+        );
+      }
+    } catch (error) {
+      console.error("Pipeline runtime processing exception:", error);
+      setActiveFile((prev) => (prev ? { ...prev, status: "error" } : null));
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+  // Double check that this is in your file right above the return statement:
+  useEffect(() => {
+    if (!downloadUrl || !rawFileObject) return;
+
+    window.location.href = downloadUrl;
+
+    const timer = setTimeout(() => {
+      window.URL.revokeObjectURL(downloadUrl);
+      setDownloadUrl(null);
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [downloadUrl, rawFileObject]);
   return (
     <div className="space-y-6 p-6">
       {/* Header */}
@@ -299,55 +364,6 @@ export default function SanctifyPage() {
                 Specify precise processing loop iteration structures
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-3">
-                <Label className="font-mono text-xs tracking-wider uppercase">
-                  Analysis Iterations
-                </Label>
-
-                <div className="flex max-w-[200px] items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    className="h-9 w-9 shrink-0"
-                    onClick={() => adjustIterations(-1)}
-                    disabled={isProcessing || iterations <= 1}
-                  >
-                    <Minus className="h-4 w-4" />
-                  </Button>
-
-                  <Input
-                    type="number"
-                    className="h-8 text-center font-mono text-sm"
-                    value={iterations}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value) || 1;
-                      setIterations(Math.max(1, Math.min(100, val)));
-                    }}
-                    min={1}
-                    max={100}
-                    disabled={isProcessing}
-                  />
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    className="h-9 w-9 shrink-0"
-                    onClick={() => adjustIterations(1)}
-                    disabled={isProcessing || iterations >= 100}
-                  >
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </div>
-
-                <p className="text-muted-foreground font-mono text-[11px] leading-relaxed">
-                  Explicit pass thresholds limit sequential parser loop depth.
-                  Range accepted: 1 to 100 runs.
-                </p>
-              </div>
-            </CardContent>
           </Card>
         </div>
 
@@ -356,7 +372,10 @@ export default function SanctifyPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-mono text-sm tracking-wider uppercase">
               <Settings2 className="text-primary h-4 w-4" />
-              Engine Properties Struct
+              Engine Properties Struct{" "}
+              {usedefault
+                ? "(Overwritten by usedefault)"
+                : " (Custom Config Active)"}
             </CardTitle>
             <CardDescription className="font-mono text-xs">
               Mappable values feeding into your PDFConfig parser runtime
@@ -839,6 +858,13 @@ export default function SanctifyPage() {
               Clear
             </Button>
             <Button
+              variant="outline"
+              onClick={() => setUseDefault(!usedefault)}
+              className="font-mono text-xs tracking-wider uppercase"
+            >
+              {usedefault ? "Disable" : "Enable"} Default Config
+            </Button>
+            <Button
               onClick={handleSanctify}
               disabled={activeFile === null || isProcessing}
               className="bg-primary text-primary-foreground font-mono text-xs tracking-wider uppercase"
@@ -855,6 +881,21 @@ export default function SanctifyPage() {
                 </>
               )}
             </Button>
+            {downloadUrl && (
+              <Button
+                asChild
+                size="sm"
+                variant="default"
+                className="animate-pulse bg-green-600 font-mono text-xs text-white hover:bg-green-700"
+              >
+                <a
+                  href={downloadUrl}
+                  download={`sanctified_${rawFileObject?.name}`}
+                >
+                  Download Sanctified File
+                </a>
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>

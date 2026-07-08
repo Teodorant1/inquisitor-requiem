@@ -1,13 +1,174 @@
+/* eslint-disable @typescript-eslint/prefer-optional-chain */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { z } from "zod";
 import { customSignUp } from "~/lib/Random-Functions";
-
+import axios from "axios";
+import FormData from "form-data";
 import {
   createTRPCRouter,
   protectedProcedure,
   publicProcedure,
 } from "~/server/api/trpc";
+import { user } from "~/server/db/schema";
+import { eq } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 
 export const postRouter = createTRPCRouter({
+  processPdf: protectedProcedure
+    .input(
+      z.object({
+        // file: z.instanceof(File),
+        file: z.string(), // 👈 Change from z.instanceof(File) to z.string()
+        pdfconfig: z.string(), // Pass your stringified config struct here
+        usedefault: z.boolean().default(false), // somewhatOptional flag to use default config
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const found_user = await ctx.db.query.user.findFirst({
+          where: eq(user.email, ctx.session.user.email),
+        });
+
+        if (!found_user) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "User not found",
+          });
+        }
+
+        if (!found_user.isActivated) {
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message:
+              "User is not activated. Please activate your account to proceed.",
+          });
+        }
+
+        const apiKey = found_user.apiKey;
+
+        const golangUrl =
+          process.env.NEXT_PRIVATE_GOLANG_URL ?? "http://localhost:8080";
+
+        const fileBuffer = Buffer.from(input.file, "base64");
+
+        // 1. Rebuild multipart form data for the Go engine using `form-data`
+        const form = new FormData();
+        form.append("file", fileBuffer, {
+          filename: "uploaded_exam.pdf",
+          contentType: "application/pdf",
+        });
+        form.append("usedefault", input.usedefault.toString());
+        form.append("pdfconfig", input.pdfconfig);
+
+        // 2. Forward request to Go via Axios
+        const headers = {
+          ...form.getHeaders(),
+          "X-Inquisitor-Key": apiKey,
+          "X-User-ID": found_user.username,
+        };
+
+        try {
+          const response = await axios.post(
+            `${golangUrl}/api/exams/upload-mutate-download`,
+            form,
+            {
+              headers,
+              responseType: "arraybuffer",
+            },
+          );
+
+          // 3. Convert binary array buffer back to base64 string to send across tRPC wire safely
+          const base64File = Buffer.from(response.data).toString("base64");
+
+          return {
+            success: true,
+            fileData: base64File,
+          };
+        } catch (err: any) {
+          // Enhanced error logging for upstream failures (redact API key)
+          const status = err.response?.status;
+          const respHeaders = { ...err.response?.headers };
+          if (respHeaders && respHeaders["x-inquisitor-key"]) {
+            respHeaders["x-inquisitor-key"] = "<redacted>";
+          }
+          const body = err.response?.data
+            ? Buffer.from(err.response.data).toString("utf8")
+            : undefined;
+          console.error("Go backend error:", { status, respHeaders, body });
+          throw err;
+        }
+      } catch (error) {
+        console.error("Error pushing pipeline to Go backend:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Go Matrix Engine pipeline processing failed.",
+        });
+      }
+    }),
+
+  // Mutation 2: Deep Structure Document Analysis Loop
+  analyzePdf: protectedProcedure
+    .input(
+      z.object({
+        file: z.instanceof(File),
+        iterations: z.number().min(1).max(100),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const found_user = await ctx.db.query.user.findFirst({
+          where: eq(user.email, ctx.session.user.email),
+        });
+
+        if (!found_user) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "User not found",
+          });
+        }
+
+        if (!found_user.isActivated) {
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message:
+              "User is not activated. Please activate your account to proceed.",
+          });
+        }
+
+        const apiKey = found_user.apiKey;
+
+        const golangUrl =
+          process.env.NEXT_PRIVATE_GOLANG_URL ?? "http://localhost:8080";
+
+        const formData = new FormData();
+        formData.append("file", input.file);
+        formData.append("iterations", String(input.iterations));
+
+        const response = await axios.post(
+          `${golangUrl}/api/exams/analyze`,
+          formData,
+          {
+            headers: {
+              "X-Inquisitor-Key": apiKey,
+              "Content-Type": "multipart/form-data",
+            },
+          },
+        );
+
+        return {
+          success: true,
+          analysisResult: response.data as string, // Returning your Go analysis JSON payload
+        };
+      } catch (error) {
+        console.error("Error pushing loop analysis to Go backend:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Go Matrix Engine analysis loop failed.",
+        });
+      }
+    }),
   hello: publicProcedure
     .input(z.object({ text: z.string() }))
     .query(({ input }) => {
@@ -34,10 +195,6 @@ export const postRouter = createTRPCRouter({
           .string()
           .min(8, { message: "Password must be at least 8 characters long" })
           .max(100, { message: "Password is too long" }),
-        name: z
-          .string()
-          .min(1, { message: "Name is required" })
-          .max(50, { message: "Name is too long" }),
       }),
     )
     .mutation(async ({ input }) => {
@@ -45,20 +202,12 @@ export const postRouter = createTRPCRouter({
         input.username,
         input.email,
         input.password,
-        input.name,
+        input.username,
       );
 
       return {
         response,
       };
-    }),
-  create: protectedProcedure
-    .input(z.object({ name: z.string().min(1) }))
-    .mutation(async ({ ctx, input }) => {
-      await ctx.db.insert(posts).values({
-        name: input.name,
-        createdById: ctx.session.user.id,
-      });
     }),
 
   getSecretMessage: protectedProcedure.query(() => {
