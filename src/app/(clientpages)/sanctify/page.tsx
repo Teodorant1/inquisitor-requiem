@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Plus,
   Minus,
+  Brain,
 } from "lucide-react";
 import {
   Card,
@@ -67,6 +68,8 @@ type GoPDFConfig = {
   footer_font_size?: number;
   font_name?: string;
   font_file_path?: string;
+  watermark_step_x?: number;
+  watermark_step_y?: number;
 };
 
 const defaultPDFConfig: GoPDFConfig = {
@@ -106,6 +109,8 @@ const defaultPDFConfig: GoPDFConfig = {
   footer_font_size: 7.0,
   font_name: "NotoSans",
   font_file_path: "./NotoSans-Regular.ttf",
+  watermark_step_x: 100.0, // Added default step x
+  watermark_step_y: 100.0, // Added default step y
 };
 
 export default function SanctifyPage() {
@@ -114,9 +119,24 @@ export default function SanctifyPage() {
   const [config, setConfig] = useState<GoPDFConfig>(defaultPDFConfig);
   const [isProcessing, setIsProcessing] = useState(false);
   const [usedefault, setUseDefault] = useState(true);
+  const [iterations, setIterations] = useState<number>(10);
+  const [analysis_message, setanalysis_message] = useState(
+    "The message from the analysis engine will appear here.",
+  );
+  const adjustIterations = (amount: number) => {
+    setIterations((prev) => Math.max(1, Math.min(500, prev + amount)));
+  };
   // 1. Initialize your tRPC mutation hook (adjust the path to match your tRPC setup instance)
 
   const processPdfMutation = api.post.processPdf.useMutation();
+  const analyzePdfMutation = api.post.analyzePdf.useMutation({
+    onSuccess: (data) => {
+      setanalysis_message(
+        "Sanctification completed successfully." + data.analysisResult,
+      );
+      setActiveFile((prev) => (prev ? { ...prev, status: "complete" } : null));
+    },
+  });
 
   // 2. Add state to capture the physical binary file array
   const [rawFileObject, setRawFileObject] = useState<File | null>(null);
@@ -164,7 +184,50 @@ export default function SanctifyPage() {
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
+  const handleAnalyze = async () => {
+    if (!activeFile || !rawFileObject) return;
 
+    setIsProcessing(true);
+    setActiveFile((prev) => (prev ? { ...prev, status: "processing" } : null));
+
+    try {
+      // 1. Convert the physical File object into a base64 text payload asynchronously
+      const base64File = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result as string;
+          // Strip the content-type prefix header metadata (e.g., "data:application/pdf;base64,")
+          const base64Data = result.split(",")[1] ?? result;
+          resolve(base64Data);
+        };
+        reader.onerror = (err) => reject(err);
+        reader.readAsDataURL(rawFileObject);
+      });
+
+      // 2. Execute the Deep Structure Document Analysis procedure via tRPC
+      // Assumes your state variable is named `iterations` (e.g., from a numeric slider or input input)
+      analyzePdfMutation.mutate({
+        file: base64File,
+        iterations: iterations,
+      });
+
+      // // 3. Process the returned JSON analysis payload (No file download anchor needed here)
+      // if (response.success && response.analysisResult) {
+      //   // OPTIONAL: Update your local state or tracking dashboard context with the results
+      //   // console.log("Inquisitor Engine Analysis Results:", response.analysisResult);
+      //   // setAnalysisData(response.analysisResult);
+
+      //   setActiveFile((prev) =>
+      //     prev ? { ...prev, status: "complete" } : null,
+      //   );
+      // }
+    } catch (error) {
+      console.error("Deep Matrix Analysis runtime exception:", error);
+      setActiveFile((prev) => (prev ? { ...prev, status: "error" } : null));
+    } finally {
+      setIsProcessing(false);
+    }
+  };
   const handleSanctify = async () => {
     if (!activeFile || !rawFileObject) return;
 
@@ -185,30 +248,76 @@ export default function SanctifyPage() {
         reader.readAsDataURL(rawFileObject);
       });
 
-      const backendConfigMap = {/* ... your config options map here ... */};
-
+      const backendConfigMap = {
+        page_width: config.page_width,
+        page_height: config.page_height,
+        margin_left: config.margin_left,
+        margin_right: config.margin_right,
+        margin_top: config.margin_top,
+        margin_bottom: config.margin_bottom,
+        watermark_texts: config.watermark_texts,
+        watermark_angle: config.watermark_angle,
+        watermark_opacity: config.watermark_opacity,
+        watermark_font_size: config.watermark_font_size,
+        watermark_step_x: config.watermark_step_x, // Transmit Step X
+        watermark_step_y: config.watermark_step_y, // Transmit Step Y
+        copyright_text: config.copyright_text,
+        copyright_color: config.copyright_color,
+        copyright_font_size: config.copyright_font_size,
+        warning_title: config.warning_title,
+        warning_color: config.warning_color,
+        warning_font_size: config.warning_font_size,
+        ai_warning_text: config.ai_warning_text,
+        ai_warning_color: config.ai_warning_color,
+        ai_warning_font_size: config.ai_warning_font_size,
+        official_notice: config.official_notice,
+        notice_color: config.notice_color,
+        notice_font_size: config.notice_font_size,
+        questions_title: config.questions_title,
+        question_font_size: config.question_font_size,
+        question_color: config.question_color,
+        answer_line_height: config.answer_line_height,
+        footer_text: config.footer_text,
+        footer_color: config.footer_color,
+        footer_font_size: config.footer_font_size,
+        font_name: config.font_name,
+        font_file_path: config.font_file_path,
+      };
       // 2. Transmit the clean stringified payload safely over standard JSON lines
       const response = await processPdfMutation.mutateAsync({
         file: base64File, // 👈 Passing the converted base64 data string
         pdfconfig: JSON.stringify(backendConfigMap),
+        usedefault: usedefault,
       });
 
       // 3. Process the returned file binary bytes exactly like before
       if (response.success && response.fileData) {
-        const binaryString = window.atob(response.fileData);
-        const bytesLength = binaryString.length;
-        const bytesArray = new Uint8Array(bytesLength);
+        // 1. Convert the base64 string straight to a safe binary character sequence
+        const binaryString = window.atob(response.fileData.trim());
+        const bytes = Uint8Array.from(binaryString, (char) =>
+          char.charCodeAt(0),
+        );
 
-        for (let i = 0; i < bytesLength; i++) {
-          bytesArray[i] = binaryString.charCodeAt(i);
-        }
-
-        const documentBlob = new Blob([bytesArray.buffer], {
+        // 2. Wrap the binary array into an explicit application/pdf Blob
+        const documentBlob = new Blob([bytes.buffer], {
           type: "application/pdf",
         });
         const url = window.URL.createObjectURL(documentBlob);
 
-        setDownloadUrl(url);
+        // 3. Force an immediate OS-level file download prompt
+        const downloadAnchor = document.createElement("a");
+        downloadAnchor.href = url;
+        // Fallback to a clean naming convention if rawFileObject name is missing
+        downloadAnchor.download = `sanctified_${rawFileObject.name || "processed_document.pdf"}`;
+
+        // 4. Mount, click, and instantly destroy the anchor node
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        document.body.removeChild(downloadAnchor);
+
+        // 5. Release memory allocation
+        window.URL.revokeObjectURL(url);
+
         setActiveFile((prev) =>
           prev ? { ...prev, status: "complete" } : null,
         );
@@ -358,12 +467,65 @@ export default function SanctifyPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 font-mono text-sm tracking-wider uppercase">
                 <RefreshCw className="text-primary h-4 w-4" />
-                Runtime Execution Loops
+                Runtime Execution Loops ( ONLY FOR ANALYSIS ENDPOINT)
               </CardTitle>
               <CardDescription className="font-mono text-xs">
                 Specify precise processing loop iteration structures
               </CardDescription>
             </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-3">
+                <Label className="font-mono text-xs tracking-wider uppercase">
+                  Analysis Iterations
+                </Label>
+
+                <div className="flex max-w-[200px] items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-9 w-9 shrink-0"
+                    onClick={() => adjustIterations(-1)}
+                    disabled={isProcessing || iterations <= 1}
+                  >
+                    <Minus className="h-4 w-4" />
+                  </Button>
+
+                  <Input
+                    type="number"
+                    className="h-8 text-center font-mono text-sm"
+                    value={iterations}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value) || 1;
+                      setIterations(Math.max(1, Math.min(500, val)));
+                    }}
+                    min={1}
+                    max={500}
+                    disabled={isProcessing}
+                  />
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-9 w-9 shrink-0"
+                    onClick={() => adjustIterations(1)}
+                    disabled={isProcessing || iterations >= 500}
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                <p className="text-muted-foreground font-mono text-[11px] leading-relaxed">
+                  Explicit pass thresholds limit sequential parser loop depth.
+                  Range accepted: 1 to 500 runs.
+                </p>
+                <div className="space-y-2">
+                  {" "}
+                  analysis_message: {analysis_message.toString()}{" "}
+                </div>
+              </div>
+            </CardContent>
           </Card>
         </div>
 
@@ -372,7 +534,7 @@ export default function SanctifyPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-mono text-sm tracking-wider uppercase">
               <Settings2 className="text-primary h-4 w-4" />
-              Engine Properties Struct{" "}
+              PDF Change Properties Struct{" "}
               {usedefault
                 ? "(Overwritten by usedefault)"
                 : " (Custom Config Active)"}
@@ -581,6 +743,42 @@ export default function SanctifyPage() {
                       )
                     }
                   />
+                </div>
+                <div className="border-border grid grid-cols-2 gap-4 border-t pt-4">
+                  <div className="space-y-2">
+                    <Label className="font-mono text-xs uppercase">
+                      Watermark Step X (pt)
+                    </Label>
+                    <Input
+                      type="number"
+                      className="font-mono"
+                      placeholder="Horizontal interval"
+                      value={config.watermark_step_x ?? ""}
+                      onChange={(e) =>
+                        updateConfigField(
+                          "watermark_step_x",
+                          parseFloat(e.target.value) || 0,
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="font-mono text-xs uppercase">
+                      Watermark Step Y (pt)
+                    </Label>
+                    <Input
+                      type="number"
+                      className="font-mono"
+                      placeholder="Vertical interval"
+                      value={config.watermark_step_y ?? ""}
+                      onChange={(e) =>
+                        updateConfigField(
+                          "watermark_step_y",
+                          parseFloat(e.target.value) || 0,
+                        )
+                      }
+                    />
+                  </div>
                 </div>
               </TabsContent>
 
@@ -848,36 +1046,53 @@ export default function SanctifyPage() {
               </>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex-wrap items-center gap-3">
             <Button
               variant="outline"
               onClick={clearFile}
               disabled={activeFile === null || isProcessing}
-              className="font-mono text-xs tracking-wider uppercase"
+              className="m-2 font-mono text-xs tracking-wider uppercase"
             >
               Clear
             </Button>
             <Button
               variant="outline"
               onClick={() => setUseDefault(!usedefault)}
-              className="font-mono text-xs tracking-wider uppercase"
+              className="m-2 font-mono text-xs tracking-wider uppercase"
             >
               {usedefault ? "Disable" : "Enable"} Default Config
             </Button>
             <Button
               onClick={handleSanctify}
               disabled={activeFile === null || isProcessing}
-              className="bg-primary text-primary-foreground font-mono text-xs tracking-wider uppercase"
+              className="bg-primary text-primary-foreground m-2 font-mono text-xs tracking-wider uppercase"
             >
               {isProcessing ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Analyzing Passes...
+                  Compiling...
                 </>
               ) : (
                 <>
                   <Zap className="mr-2 h-4 w-4" />
-                  Compile PDF Pipeline
+                  Compile PDF Pipeline (Change the PDF)
+                </>
+              )}
+            </Button>
+            <Button
+              onClick={handleAnalyze}
+              disabled={activeFile === null || isProcessing}
+              className="bg-primary text-primary-foreground m-2 font-mono text-xs tracking-wider uppercase"
+            >
+              {isProcessing ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Analyzing...
+                </>
+              ) : (
+                <>
+                  <Brain className="mr-2 h-4 w-4" />
+                  Analyze PDF with ChatGPT (x Iterations count)
                 </>
               )}
             </Button>

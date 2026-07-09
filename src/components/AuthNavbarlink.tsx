@@ -22,7 +22,7 @@ export function AuthNavbarLink() {
     >
       {/* Fallback to email or name if username isn't explicitly augmented in your types */}
       {session?.user
-        ? `Terminal: ${session.user.name ?? session.user.email}`
+        ? `USER: ${session.user.name ?? session.user.email}`
         : "Sign In / Sign Up"}
     </Link>
   );

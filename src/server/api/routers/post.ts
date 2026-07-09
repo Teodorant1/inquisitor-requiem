@@ -112,8 +112,8 @@ export const postRouter = createTRPCRouter({
   analyzePdf: protectedProcedure
     .input(
       z.object({
-        file: z.instanceof(File),
-        iterations: z.number().min(1).max(100),
+        file: z.string(), // 👈 Fix 1: Accept the clean Base64 string payload
+        iterations: z.number().min(1).max(500),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -138,28 +138,35 @@ export const postRouter = createTRPCRouter({
         }
 
         const apiKey = found_user.apiKey;
-
         const golangUrl =
           process.env.NEXT_PRIVATE_GOLANG_URL ?? "http://localhost:8080";
 
-        const formData = new FormData();
-        formData.append("file", input.file);
-        formData.append("iterations", String(input.iterations));
+        // Fix 2: Reconstruct the base64 string to a safe Node.js binary Buffer
+        const fileBuffer = Buffer.from(input.file, "base64");
+
+        // Fix 3: Use proper Node form metadata layout structures
+        const form = new FormData();
+        form.append("file", fileBuffer, {
+          filename: "uploaded_exam.pdf",
+          contentType: "application/pdf",
+        });
+        form.append("iterations", String(input.iterations));
 
         const response = await axios.post(
           `${golangUrl}/api/exams/analyze`,
-          formData,
+          form,
           {
             headers: {
+              ...form.getHeaders(), // 👈 Explicitly forward the proper multipart boundaries
               "X-Inquisitor-Key": apiKey,
-              "Content-Type": "multipart/form-data",
+              "X-User-ID": found_user.username, // 👈 Supplies the custom header tag required by Go
             },
           },
         );
 
         return {
           success: true,
-          analysisResult: response.data as string, // Returning your Go analysis JSON payload
+          analysisResult: response.data as string, // This maps directly to your refactored Go JSON payload
         };
       } catch (error) {
         console.error("Error pushing loop analysis to Go backend:", error);
