@@ -11,11 +11,35 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "~/server/api/trpc";
-import { user } from "~/server/db/schema";
+import { exam, user } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
 export const postRouter = createTRPCRouter({
+  getAllExams: protectedProcedure.query(async ({ ctx, input }) => {
+    const allexams = await ctx.db.query.exam.findMany({
+      with: {
+        analyzeResults: true,
+      },
+    });
+
+    console.log("All exams retrieved:", allexams);
+    console.log("Current user ID:", ctx.session.user.id);
+
+    const examlist = await ctx.db.query.exam.findMany({
+      where: eq(exam.userId, ctx.session.user.id),
+      with: {
+        analyzeResults: true,
+      },
+    });
+
+    console.log("Exam list retrieved:", examlist);
+
+    return {
+      examlist,
+    };
+  }),
+
   processPdf: protectedProcedure
     .input(
       z.object({
@@ -66,7 +90,7 @@ export const postRouter = createTRPCRouter({
         const headers = {
           ...form.getHeaders(),
           "X-Inquisitor-Key": apiKey,
-          "X-User-ID": found_user.username,
+          "X-User-ID": found_user.id,
         };
 
         try {
@@ -159,7 +183,7 @@ export const postRouter = createTRPCRouter({
             headers: {
               ...form.getHeaders(), // 👈 Explicitly forward the proper multipart boundaries
               "X-Inquisitor-Key": apiKey,
-              "X-User-ID": found_user.username, // 👈 Supplies the custom header tag required by Go
+              "X-User-ID": found_user.id, // 👈 Supplies the custom header tag required by Go
             },
           },
         );

@@ -19,7 +19,7 @@ export function Navbar() {
 
   const appLinks = [
     { href: "/sanctify", label: "Sanctify" },
-    { href: "/tests", label: "Tests" },
+    { href: "/exams", label: "exams" },
     { href: "/analysis", label: "Analysis" },
   ];
 

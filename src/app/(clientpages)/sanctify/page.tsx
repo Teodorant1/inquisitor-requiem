@@ -134,6 +134,10 @@ export default function SanctifyPage() {
       setanalysis_message(
         "Sanctification completed successfully." + data.analysisResult,
       );
+      console.log(
+        "Sanctification completed successfully:",
+        data.analysisResult,
+      );
       setActiveFile((prev) => (prev ? { ...prev, status: "complete" } : null));
     },
   });
