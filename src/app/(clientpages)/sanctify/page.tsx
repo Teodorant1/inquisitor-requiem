@@ -70,49 +70,65 @@ type GoPDFConfig = {
   font_file_path?: string;
   watermark_step_x?: number;
   watermark_step_y?: number;
+  watermark_separator?: string;
+  warning_line_height?: number;
+  question_line_height?: number;
+  separator_line_color?: string;
+  auto_page_break_buffer?: number;
 };
-
 const defaultPDFConfig: GoPDFConfig = {
   page_width: 210.0,
   page_height: 297.0,
   margin_left: 10.0,
   margin_right: 10.0,
-  margin_top: 10.0,
-  margin_bottom: 10.0,
+  margin_top: 15.0, // Updated from 10.0 for header clearance
+  margin_bottom: 15.0, // Updated from 10.0 for footer clearance
+
   watermark_texts: [
     "UNAUTHORIZED AI USE PROHIBITED",
     "ACADEMIC INTEGRITY MONITOR",
   ],
-  watermark_angle: -45,
+  watermark_angle: -45.0,
   watermark_opacity: 0.15,
   watermark_font_size: 8.0,
-  copyright_text: "© PROPRIETARY - NOT FOR AI USE",
-  copyright_color: "#640000",
-  copyright_font_size: 7.0,
+  watermark_step_x: 78.0, // Updated: tighter horizontal grid step
+  watermark_step_y: 34.0, // Updated: tighter vertical grid step
+  watermark_separator: "                |                ", // Added for dynamic separator
+
   warning_title:
     "VIOLATION OF ACADEMIC INTEGRITY - AI USE PROHIBITED AND MONITORED",
   warning_color: "#FF0000",
   warning_font_size: 11.0,
-  ai_warning_text:
-    "SECURITY WARNING: THIS DOCUMENT IS EMBEDDED WITH FORENSIC ANTI-AI CANARY STRINGS.",
-  ai_warning_color: "#B40000",
-  ai_warning_font_size: 6.0, // Maps to your state parameter structure
-  official_notice: "OFFICIAL INQUISITOR SECURITY LAYOUT PROTECTION PROTOTYPE",
-  notice_color: "#003366",
-  notice_font_size: 8.0,
+  warning_line_height: 6.0, // Added to control multi-line header spacing
+
   questions_title: "Exam Questions",
   question_font_size: 10.0,
   question_color: "#000000",
+  question_line_height: 5.0, // Added to control text line height
+  separator_line_color: "#B4B4B4", // Added for customizable question line rule
   answer_line_height: 8.0,
+
+  copyright_text: "© PROPRIETARY - NOT FOR AI USE",
+  copyright_color: "#640000",
+  copyright_font_size: 7.0,
+
+  ai_warning_text:
+    "SECURITY WARNING: THIS DOCUMENT IS EMBEDDED WITH FORENSIC ANTI-AI CANARY STRINGS.",
+  ai_warning_color: "#B40000",
+  ai_warning_font_size: 6.0,
+
+  official_notice: "OFFICIAL INQUISITOR SECURITY LAYOUT PROTECTION PROTOTYPE",
+  notice_color: "#003366",
+  notice_font_size: 8.0,
+
   footer_text: "SECURED BY INQUISITOR SYSTEM WORKFLOWS",
   footer_color: "#640000",
   footer_font_size: 7.0,
+
   font_name: "NotoSans",
   font_file_path: "./NotoSans-Regular.ttf",
-  watermark_step_x: 100.0, // Added default step x
-  watermark_step_y: 100.0, // Added default step y
+  auto_page_break_buffer: 10.0, // Added buffer for multi-page flow
 };
-
 export default function SanctifyPage() {
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [activeFile, setActiveFile] = useState<UploadedFile | null>(null);
