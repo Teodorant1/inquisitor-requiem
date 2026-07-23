@@ -39,6 +39,7 @@ declare module "next-auth/jwt" {
 }
 
 export const authConfig = {
+  trustHost: true,
   // Switch session strategy to JWT for credentials auth
   session: { strategy: "jwt" },
 
