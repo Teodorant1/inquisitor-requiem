@@ -13,7 +13,7 @@ const geist = Geist({
 export const metadata: Metadata = {
   title: "INQUISITOR // Sanctified Defense Against Machine Heresy",
   description:
-    "Protect academic integrity with the sacred rites of prompt injection. The Omnissiah guards the faithful.",
+    "Protect academic integrity with the sacred rites of prompt injection. The INQUISITOR guards the RIGHTEOUS.",
   icons: {
     icon: "/605625815-686ee7c3-3ffa-4d1a-8370-41aa23556ee5.png",
     apple: "/605625815-686ee7c3-3ffa-4d1a-8370-41aa23556ee5.png",
