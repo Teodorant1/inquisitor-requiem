@@ -226,8 +226,15 @@ export default function SanctifyPage() {
 
       // 2. Execute the Deep Structure Document Analysis procedure via tRPC
       // Assumes your state variable is named `iterations` (e.g., from a numeric slider or input input)
+      console.log(
+        "filename: ",
+        rawFileObject.name,
+        " iterations: ",
+        iterations,
+      );
       analyzePdfMutation.mutate({
         file: base64File,
+        filename: rawFileObject.name || "uploaded_exam.pdf", // Pass the original file name
         iterations: iterations,
       });
 
@@ -306,6 +313,7 @@ export default function SanctifyPage() {
       // 2. Transmit the clean stringified payload safely over standard JSON lines
       const response = await processPdfMutation.mutateAsync({
         file: base64File, // 👈 Passing the converted base64 data string
+        filename: rawFileObject.name || "uploaded_exam.pdf", // Pass the original file name
         pdfconfig: JSON.stringify(backendConfigMap),
         usedefault: usedefault,
       });
@@ -1112,10 +1120,12 @@ export default function SanctifyPage() {
               ) : (
                 <>
                   <Brain className="mr-2 h-4 w-4" />
-                  Analyze PDF with ChatGPT (x Iterations count)
+                  Analyze {rawFileObject?.name ?? "uploaded_exam.pdf"} PDF with
+                  ChatGPT (x Iterations count)
                 </>
               )}
             </Button>
+
             {downloadUrl && (
               <Button
                 asChild

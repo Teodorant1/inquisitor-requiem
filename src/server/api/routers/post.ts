@@ -12,25 +12,17 @@ import {
   publicProcedure,
 } from "~/server/api/trpc";
 import { exam, user } from "~/server/db/schema";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
 export const postRouter = createTRPCRouter({
   getAllExams: protectedProcedure.query(async ({ ctx, input }) => {
-    const allexams = await ctx.db.query.exam.findMany({
-      with: {
-        analyzeResults: true,
-      },
-    });
-
-    console.log("All exams retrieved:", allexams);
-    console.log("Current user ID:", ctx.session.user.id);
-
     const examlist = await ctx.db.query.exam.findMany({
       where: eq(exam.userId, ctx.session.user.id),
       with: {
         analyzeResults: true,
       },
+      orderBy: [desc(exam.createdAt)],
     });
 
     console.log("Exam list retrieved:", examlist);
@@ -45,6 +37,7 @@ export const postRouter = createTRPCRouter({
       z.object({
         // file: z.instanceof(File),
         file: z.string(), // 👈 Change from z.instanceof(File) to z.string()
+        filename: z.string().default("uploaded_exam.pdf"), // 👈 Receives original file name
         pdfconfig: z.string(), // Pass your stringified config struct here
         usedefault: z.boolean().default(false), // somewhatOptional flag to use default config
       }),
@@ -80,7 +73,7 @@ export const postRouter = createTRPCRouter({
         // 1. Rebuild multipart form data for the Go engine using `form-data`
         const form = new FormData();
         form.append("file", fileBuffer, {
-          filename: "uploaded_exam.pdf",
+          filename: input.filename,
           contentType: "application/pdf",
         });
         form.append("usedefault", input.usedefault.toString());
@@ -137,6 +130,7 @@ export const postRouter = createTRPCRouter({
     .input(
       z.object({
         file: z.string(), // 👈 Fix 1: Accept the clean Base64 string payload
+        filename: z.string().default("uploaded_exam.pdf"), // 👈 Receives original file name
         iterations: z.number().min(1).max(500),
       }),
     )
@@ -171,7 +165,7 @@ export const postRouter = createTRPCRouter({
         // Fix 3: Use proper Node form metadata layout structures
         const form = new FormData();
         form.append("file", fileBuffer, {
-          filename: "uploaded_exam.pdf",
+          filename: input.filename,
           contentType: "application/pdf",
         });
         form.append("iterations", String(input.iterations));
